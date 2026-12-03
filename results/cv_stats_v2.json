@@ -1,0 +1,1 @@
+{"lr2": {"params": {"C": 0.012328467394420659}, "cv_mean": 0.7978042097263834, "cv_std": 0.025563192512580844}, "rf2": {"params": {"max_depth": null, "min_samples_leaf": 2, "n_estimators": 300}, "cv_mean": 0.8206702269169448, "cv_std": 0.03324834709561935}}

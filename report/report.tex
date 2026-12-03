@@ -1,0 +1,701 @@
+% CAI 4105 final report.
+% Written for the IEEE conference template (\documentclass[conference]{IEEEtran}).
+% The preamble below reproduces the IEEE conference layout with article.cls so the
+% file compiles anywhere; on Overleaf, swap the first block for
+%   \documentclass[conference]{IEEEtran}
+% and delete the "IEEE-style layout" block, then everything below \begin{document}
+% compiles unchanged.
+
+\documentclass[10pt,twocolumn,letterpaper]{article}
+
+% IEEE-style layout (replace with IEEEtran on Overleaf)
+\usepackage[letterpaper,top=0.75in,bottom=1.0in,left=0.625in,right=0.625in,
+            columnsep=0.25in]{geometry}
+\usepackage{times}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{caption}
+\usepackage{titlesec}
+\usepackage{url}
+\usepackage{balance}
+\captionsetup[table]{labelsep=newline,textfont=sc,font=small,justification=centering}
+\captionsetup[figure]{font=small,labelsep=period}
+\renewcommand{\thesection}{\Roman{section}}
+\renewcommand{\thesubsection}{\Alph{subsection}}
+\titleformat{\section}[block]{\normalsize\scshape\centering}{\thesection.}{0.5em}{}
+\titleformat{\subsection}[block]{\normalsize\itshape}{\thesubsection.}{0.5em}{}
+\setlength{\parindent}{1em}
+\pagestyle{plain}
+% end of layout block
+
+\begin{document}
+
+\title{\LARGE Graph Neural Networks vs.\ Fingerprint Models\\
+for HIV Inhibitor Screening}
+\author{Nadav Mitelman-Feit\\
+\small CAI 4105, Fall 2026, Section 0001, University of Central Florida\\
+\small Code: \url{https://github.com/im-shrimpy/HIV-Machine-Learning-Project}}
+\date{}
+\maketitle
+
+\begin{abstract}
+\noindent\textbf{Abstract.} Virtual screening asks a model to rank molecules so that a
+laboratory tests the promising ones first, and the molecules worth ranking usually
+carry chemical cores that no training set contained. This project compares a graph
+isomorphism network (GIN) written in PyTorch Geometric against classical models on
+Morgan fingerprints for HIV inhibition on \texttt{ogbg-molhiv}, under the benchmark's
+official scaffold split and under a size-matched random split. The headline finding
+runs against the motivation for the graph model: on molecules whose scaffolds are
+absent from training, a random forest on 2048-bit fingerprints reaches a test ROC AUC
+of $0.821 \pm 0.007$ and an average precision of $0.395 \pm 0.005$, while the GIN
+reaches $0.768 \pm 0.011$ and $0.265 \pm 0.010$. A paired bootstrap over the 130
+scaffold test actives puts the ROC AUC advantage of the forest at $+0.054$ (95\% CI
+$[+0.021, +0.087]$), and the gap in the top of the ranking (the region a screening
+campaign actually uses) is larger still and consistent across seeds. Under a random
+split the same difference is no longer significant.
+\end{abstract}
+
+\vspace{6pt}
+
+\section{Introduction}
+
+Testing a compound for HIV inhibition in a laboratory costs money and time, so a model
+that sorts a compound library by the chance of activity changes how many assays buy a
+given number of hits. What makes the problem hard is not the ranking itself but where
+the ranking has to hold up: the candidates that matter are new chemistry, molecules
+whose structural core differs from everything the model was trained on. A model that
+memorizes families of known actives scores well on a random split and fails exactly
+where it is needed.
+
+Graph neural networks are the natural answer to that objection. Instead of hashing a
+molecule into a fixed bit vector, a GNN passes messages along bonds and learns its own
+representation of atoms in context, which ought to transfer to unfamiliar cores better
+than a fingerprint does. This project tests that claim directly. A graph isomorphism
+network (GIN)~\cite{xu2019gin} is trained on \texttt{ogbg-molhiv}~\cite{hu2020ogb} and
+compared against a descriptor baseline and three fingerprint models, under the
+benchmark's official scaffold split and under a random split of identical sizes.
+
+\textbf{Main result:} the graph model does not win where it was supposed to: on the
+scaffold split a random forest on Morgan fingerprints ranks unseen-scaffold actives
+better than the GIN by every metric measured, and the gap is widest in the early part
+of the ranking that determines screening cost.
+
+\section{Related Work}
+
+\textbf{Open Graph Benchmark}~\cite{hu2020ogb} supplies \texttt{ogbg-molhiv}, its
+scaffold split and the ROC AUC protocol used here; its leaderboard is the external
+reference the GIN implementation was checked against.
+
+\textbf{GIN}~\cite{xu2019gin} is the architecture reimplemented in this project. Its
+contribution is a sum aggregator with a learned $\epsilon$, giving the network the
+discriminative power of the Weisfeiler-Lehman test, which is the theoretical reason to
+expect a graph model to generalize past memorized substructures.
+
+\textbf{Extended-connectivity fingerprints}~\cite{rogers2010ecfp} define the Morgan
+representation used by three of the five models: circular atom environments up to a
+chosen radius, hashed into a bit vector. They remain the default descriptor in
+cheminformatics, and are the thing a GNN has to beat.
+
+\textbf{MoleculeNet}~\cite{wu2018moleculenet} assembled the HIV screening data into a
+machine-learning benchmark and recommends scaffold splits for it, on the grounds that
+they better reflect prospective use than random splits. The scaffold-versus-random comparison
+reported here is a direct measurement of the size of that effect.
+
+\textbf{Yang et al.}~\cite{yang2019analyzing} benchmarked learned molecular
+representations against fixed fingerprints and descriptors, introduced a directed
+message-passing model that matched or beat the fixed-descriptor models on most of their
+datasets, and evaluated with scaffold-based splits as well as random ones, the same
+contrast examined here.
+
+\textbf{Jiang et al.}~\cite{jiang2021could} compared four descriptor-based models (SVM,
+XGBoost, random forest and a deep network) with four graph-based models on 11 public
+datasets and found that, on average, the descriptor-based models were more accurate.
+The scaffold-split result of this project points the same way for one graph model on one dataset.
+
+\section{Data}
+
+\subsection{Source and size}
+
+\texttt{ogbg-molhiv}~\cite{hu2020ogb} contains 41{,}127 molecules labeled for inhibition
+of HIV replication, of which 1{,}443 are active: a positive rate of 3.51\%. Each
+molecule arrives as a graph, with atoms as nodes carrying nine categorical features and
+bonds as edges carrying three, and also as a SMILES string in the dataset's mapping
+file. The label is binary and the task is single-task classification. The official
+split is 32{,}901 training, 4{,}113 validation and 4{,}113 test molecules.
+
+\subsection{Features}
+
+Two feature sets were computed from the SMILES strings with RDKit, in addition to the
+graphs that the GIN consumes directly:
+
+\emph{Descriptors.} All 217 RDKit molecular descriptors (molecular weight, logP,
+topological and electronic indices, counts of functional groups), computed per
+molecule. One column needed attention: \texttt{Ipc}, an information-content index whose
+value grows factorially with molecule size, reaches $8.0\times10^{47}$ on this dataset.
+Standardizing a column with that range leaves every other molecule at effectively the
+same value, so any column whose maximum magnitude exceeded $10^6$ was replaced with a
+signed $\log(1+|x|)$. The transform is per-molecule and uses neither the label nor the
+split, so it cannot leak. Remaining non-finite cells were left as NaN for a median
+imputer fit on training rows only.
+
+\emph{Morgan fingerprints.} Radius 2, folded to 2048 bits, which is the standard ECFP4
+setting~\cite{rogers2010ecfp}. These are the inputs for logistic regression, the random
+forest and the MLP.
+
+\subsection{Splits and what separates them}
+
+The official split groups molecules by Bemis-Murcko scaffold~\cite{bemis1996scaffold}
+so that structurally distinct molecules land in different subsets. A random
+permutation with the same subset sizes was generated as a control. Table~\ref{tab:split}
+shows what the two splits differ in.
+
+\begin{table}[t]
+\caption{Split statistics}
+\label{tab:split}
+\centering
+\small
+\begin{tabular}{lcc}
+\toprule
+ & Scaffold & Random \\
+\midrule
+Train / val / test & \multicolumn{2}{c}{32{,}901 / 4{,}113 / 4{,}113} \\
+Validation actives & 81 & 161 \\
+Test actives & 130 & 140 \\
+Test SMILES also in train & 0 & 0 \\
+Test scaffold also in train & 0.0\% & 63.2\% \\
+Active test molecules whose & & \\
+\quad scaffold appears among & 0.0\% & 45.7\% \\
+\quad training actives & & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The last row is the mechanism behind every scaffold-versus-random difference reported
+later. Under the random split, nearly half of the active test molecules share a core
+with a molecule the model was already told is active, so a model can succeed by
+recognizing a family. Under the scaffold split that route is closed by construction.
+The splits also differ in difficulty for a second reason: scaffold validation is 1.97\%
+active while scaffold test is 3.16\%, a prevalence shift that matters when a decision
+threshold is carried from one to the other.
+
+\section{Methods}
+
+Five models were compared. All five produce a score per molecule; the ranking is what
+is evaluated.
+
+\textbf{Baseline: logistic regression on descriptors.} $L_2$-regularized logistic
+regression with balanced class weights on the 217 cleaned descriptors, with a median
+imputer and standard scaler fit on training rows and features clipped to $\pm 10$
+standard deviations. This is the simple reference the guidelines require, and it is the
+weakest model that still uses real chemistry.
+
+\textbf{Logistic regression on fingerprints.} The same estimator on the 2048-bit Morgan
+vectors. The inverse regularization strength $C$ was searched over 12 values
+logarithmically spaced in $[10^{-3},10^{1}]$; the selected value was $C = 0.0123$. The
+solver is deterministic, so this model is a single run.
+
+\textbf{Random forest on fingerprints.} Searched over a grid of 18 configurations:
+\texttt{n\_estimators} $\in \{200, 300\}$, \texttt{max\_depth} $\in \{20, 40,
+\text{None}\}$, \texttt{min\_samples\_leaf} $\in \{1, 2, 5\}$, with
+\texttt{class\_weight = balanced\_subsample}. The selected configuration was 300 trees,
+unlimited depth and a minimum of 2 samples per leaf. The fitted forest was then
+retrained under five seeds.
+
+\textbf{MLP on fingerprints.} A two-hidden-layer network on the same bit vectors,
+trained with Adam, a five-epoch warmup and cosine decay, for up to 100 epochs with
+patience 40. Eleven configurations were ablated one factor at a time from a reference
+setting: hidden widths 64/128/256, one versus two hidden layers, dropout 0.0/0.1/0.2,
+learning rates $10^{-3}$ and $3\times10^{-3}$, weight decay $10^{-4}$, batch
+normalization, and three settings of the positive class weight (none, $\sqrt{27.5}$,
+and the full ratio 27.5). The selected configuration was $256 \rightarrow 128$ hidden
+units, dropout 0.2, learning rate $10^{-3}$, weight decay $10^{-4}$, full positive
+weighting, no batch normalization.
+
+\textbf{GIN.} Five message-passing layers built on \texttt{GINEConv} with a learned
+$\epsilon$, so bond features enter each update; OGB's \texttt{AtomEncoder} and
+\texttt{BondEncoder} embed the categorical atom and bond features. Each layer applies a
+two-layer MLP of width $2h$, batch normalization, ReLU (omitted on the final layer,
+since mean-pooling a rectified layer can only produce a non-negative graph vector),
+dropout, and an optional residual connection. A graph-level mean pool feeds a single
+linear output. Nine configurations (the reference and eight single-factor changes) were run from the OGB
+reference setting: positive class weight (none, $\sqrt{\cdot}$, full), dropout 0.5
+versus 0.3, three versus five layers, hidden width 128 versus 300, sum versus mean
+pooling, a residual variant, and a lower learning rate. The selected configuration was
+hidden width 300, five layers, dropout 0.3, residual connections, mean pooling,
+learning rate $10^{-3}$, no class weighting, batch size 32, up to 100 epochs with
+patience 40. This configuration combines several of the changes in the sweep; the
+combination was fixed after a follow-up round that tested them together, and after the
+second-seed check described below.
+
+\begin{table}[t]
+\caption{GIN ablation sweep, scaffold validation, 25 epochs}
+\label{tab:ginsweep}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lccc}
+\toprule
+Configuration & Top-3 val AUC & Best val AUC & Val AP \\
+\midrule
+Residual, dropout 0.3 & \textbf{0.820} & 0.821 & 0.339 \\
+Positive weight, full & 0.814 & 0.814 & 0.246 \\
+Sum pooling & 0.812 & 0.817 & 0.328 \\
+Learning rate $3\times10^{-4}$ & 0.806 & 0.807 & 0.369 \\
+Positive weight, $\sqrt{\cdot}$ & 0.806 & 0.808 & 0.288 \\
+Three layers & 0.800 & 0.801 & 0.303 \\
+OGB reference & 0.796 & 0.799 & 0.321 \\
+Dropout 0.3 & 0.795 & 0.795 & 0.352 \\
+Hidden width 128 & 0.792 & 0.795 & 0.310 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:ginsweep} gives the GIN sweep. Each configuration was trained for 25 epochs (about 7 minutes on a GPU), with the cosine learning-rate schedule compressed to that length, so that nine configurations and a second-seed check stayed affordable. This is a screening step: the selected configuration was then retrained for up to 100 epochs with patience 40, five seeds, for every result outside this table. A ranking from short runs need not carry over exactly to long ones, which is one more reason the sweep is read alongside the second-seed check rather than on its own. Changing one factor at a time rather
+than sampling a joint space means each row answers a specific question, and two of the
+answers were informative in themselves. Class weighting raised AUC but lowered AP,
+which is to say it improved the ordering of the whole ranking while damaging the top of
+it; that tradeoff decided against using it, since the top is what screening uses.
+Residual connections produced the largest gain, and the MLP sweep showed the analogous
+pattern: weight decay of $10^{-4}$, a factor never searched in the first pass, raised
+top-3 validation AUC from 0.749 to 0.780, more than any width or depth change.
+
+The spread between the best and worst configurations in Table~\ref{tab:ginsweep} is
+0.028 AUC, which is comparable to the seed-to-seed and bootstrap variation reported
+later. That is the reason configurations were re-checked at a second seed before being
+adopted: a one-seed ranking over nine configurations separated by less than the noise
+would mostly be measuring the noise.
+
+\section{Evaluation Protocol}
+
+\subsection{Splitting and tuning}
+
+The final configuration of each model was scored on the test set of each split once, at the end. Every hyperparameter decision for the final (v2) pipeline was
+made on training data or on the validation set. For transparency: an earlier version (v1)
+of the pipeline was also scored on the test sets before it was redesigned; its outputs are
+kept in the repository's \texttt{archive\_v1} folder and are not used for any number reported here.
+
+For the two classical fingerprint models, the search used 5-fold \emph{scaffold-grouped}
+cross-validation inside the training set, so that a molecule and its scaffold siblings
+never straddle a fold boundary. One detail mattered: RDKit returns an empty scaffold
+string for acyclic molecules, which silently forces all 1{,}582 of them into one group
+despite sharing no actual core. Each was given its own group identifier. The largest
+legitimate group, 2{,}090 benzene-scaffold molecules, was left intact.
+
+For the two neural models, configurations were ranked by the mean of their top three
+per-epoch validation AUCs rather than the single best epoch, because with only 81
+scaffold validation positives the maximum is a noisy statistic to choose on. The top
+three configurations of each sweep were then re-run at a second seed; the final choice
+used the two-seed mean.
+
+\subsection{Metrics}
+
+ROC AUC is the primary metric, both because it is the benchmark's official metric and
+because at 3.5\% positives accuracy is meaningless, since a model that calls everything
+inactive scores 96.5\%. ROC AUC alone is not enough for screening, however: it averages
+over the whole ranking, while a screening campaign only ever looks at the top. Four
+further quantities are reported.
+
+Average precision (AP) summarizes the precision-recall curve, against a chance level
+equal to the positive rate (0.032 for scaffold test, 0.034 for random test). Precision
+at 50 and at 100 gives the hit rate in a ranked shortlist of that size. The enrichment
+factor at 1\% is the hit rate in the top 1\% of the ranking divided by the base rate.
+And precision, recall and $F_1$ are reported at a threshold set on validation (the
+20th percentile of the scores given to known validation actives, i.e.\ the cutoff that
+retains 80\% of them), with sensitivity to that choice reported at 10\% and 30\% as
+well.
+
+\subsection{Reporting spread}
+
+Two different uncertainties are reported side by side, because they answer different
+questions. The $\pm$ attached to each score is the standard deviation across five
+training seeds, and describes how much the number moves if the same experiment is
+repeated. The bracketed 95\% interval is a percentile bootstrap over test molecules
+(2000 resamples) of the same seed-averaged quantity it sits beside, and describes how
+much the number would move with a different sample of test molecules. The second is far
+larger than the first, which is the central caveat on everything that follows.
+
+Logistic regression and the descriptor baseline are deterministic, so they carry no seed
+spread; their uncertainty comes from the bootstrap alone.
+
+\subsection{Checkpoint averaging}
+
+Both neural models report a checkpoint-averaged variant: the five epochs with the
+highest validation AUC are selected, their test scores converted to ranks, and the
+ranks averaged. Selection uses validation only. The motivation is the same 81
+validation positives mentioned above: picking a single best epoch off that signal is
+noisy, and averaging over five neighboring checkpoints cuts the variance. Both neural
+families use this variant in the main table so that they share one protocol; comparing
+a checkpoint-averaged GIN against a single-epoch MLP would hand the GIN a free
+advantage.
+
+\section{Results}
+
+\subsection{Main table}
+
+Table~\ref{tab:main} is the main result. Figure~\ref{fig:bars} shows the same test
+scores as bars, and Figure~\ref{fig:pr} shows the test precision-recall curves.
+
+\begin{table*}[t]
+\caption{Main results. CV AUC is the mean $\pm$ standard deviation over 5 scaffold-grouped folds of the training set (fingerprint models only; the neural models were tuned on the validation set). Test columns show the mean $\pm$ standard deviation across five training seeds where a model has them, with a 2000-sample percentile bootstrap 95\% interval over test molecules. P@50 is the hit rate in a 50-molecule shortlist; EF@1\% is enrichment over the base rate in the top 1\%.}
+\label{tab:main}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{llcccccccc}
+\toprule
+Split & Model & CV AUC & Val AUC & Test AUC & AUC 95\% CI & Test AP & AP 95\% CI & P@50 & EF@1\% \\
+\midrule
+Scaffold & LogReg on descriptors (baseline) & n/a & 0.742 & 0.752 & [0.700, 0.801] & 0.200 & [0.142, 0.284] & 0.420 & 13.9$\times$ \\
+Scaffold & LogReg on fingerprints & 0.798 $\pm$ 0.026 & 0.805 & 0.747 & [0.693, 0.796] & 0.305 & [0.226, 0.392] & 0.600 & 20.1$\times$ \\
+Scaffold & \textbf{Random forest on fingerprints} & 0.821 $\pm$ 0.033 & 0.838 & \textbf{0.821} $\pm$ 0.007 & [0.780, 0.860] & \textbf{0.395} $\pm$ 0.005 & [0.308, 0.482] & \textbf{0.692} & \textbf{23.9}$\times$ \\
+Scaffold & MLP on fingerprints & n/a & 0.774 & 0.683 $\pm$ 0.012 & [0.627, 0.738] & 0.263 $\pm$ 0.010 & [0.189, 0.342] & 0.552 & 19.1$\times$ \\
+Scaffold & GIN & n/a & 0.837 & 0.768 $\pm$ 0.011 & [0.717, 0.814] & 0.265 $\pm$ 0.010 & [0.196, 0.355] & 0.540 & 17.4$\times$ \\
+\midrule
+Random & LogReg on descriptors (baseline) & n/a & 0.774 & 0.778 & [0.728, 0.824] & 0.222 & [0.161, 0.304] & 0.440 & 13.6$\times$ \\
+Random & LogReg on fingerprints & 0.798 $\pm$ 0.026$^\dagger$ & 0.828 & 0.811 & [0.765, 0.854] & 0.350 & [0.275, 0.445] & 0.580 & 19.3$\times$ \\
+Random & \textbf{Random forest on fingerprints} & 0.821 $\pm$ 0.033$^\dagger$ & 0.866 & \textbf{0.820} $\pm$ 0.002 & [0.775, 0.865] & \textbf{0.413} $\pm$ 0.001 & [0.326, 0.508] & 0.692 & 21.9$\times$ \\
+Random & MLP on fingerprints & n/a & 0.831 & 0.785 $\pm$ 0.003 & [0.738, 0.831] & 0.409 $\pm$ 0.008 & [0.326, 0.491] & \textbf{0.740} & \textbf{23.5}$\times$ \\
+Random & GIN & n/a & 0.857 & 0.798 $\pm$ 0.008 & [0.754, 0.842] & 0.384 $\pm$ 0.013 & [0.308, 0.472] & 0.672 & 21.2$\times$ \\
+\bottomrule
+\multicolumn{10}{l}{\footnotesize $^\dagger$ Settings and CV scores were selected on the scaffold training folds and reused for the random split.}
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{figs/scaf_vs_rand_v2.png}
+\caption{Test ROC AUC (left) and test average precision (right) under the scaffold split and the
+size-matched random split. The dashed line marks the chance average precision. Every model loses
+average precision when scaffold overlap is removed except the random forest, which is nearly flat
+in ROC AUC.}
+\label{fig:bars}
+\end{figure*}
+
+Three things stand out.
+
+\emph{The fingerprint random forest wins the scaffold split.} At test AUC $0.821 \pm
+0.007$ against the GIN's $0.768 \pm 0.011$, and AP $0.395$ against $0.265$, the model
+with no access to molecular topology beyond hashed bits ranks unseen-scaffold actives
+better than the model built to read structure. The margin is clearest where screening
+cost lives: in a 50-molecule shortlist the forest returns 34.6 hits on average against
+the GIN's 27.0.
+
+\emph{The confidence intervals are wide.} The scaffold AUC intervals for the forest
+[0.780, 0.860] and the GIN [0.717, 0.814] overlap, and with 130 test actives a single
+test score is not a precise measurement. Overlapping marginal intervals understate the
+evidence, however, because both models are scored on the same molecules. A paired
+bootstrap of the \emph{difference} (Table~\ref{tab:paired}) is the right test: it puts
+the forest ahead of the GIN on the scaffold split by $+0.054$ AUC (95\% CI $[+0.021,
++0.087]$) and $+0.125$ AP ($[+0.075, +0.174]$), and ahead of every other model on both
+metrics. The advantage is also consistent across five seeds, with a seed spread an
+order of magnitude smaller than the gap, and across AUC, AP, P@50 and enrichment.
+Under the random split the picture is different: the forest's lead over the GIN is
+$+0.022$ AUC ($[-0.013, +0.056]$) and $+0.028$ AP ($[-0.024, +0.083]$), not
+distinguishable from zero.
+
+\begin{table}[t]
+\caption{Paired bootstrap of the random forest's advantage (RF $-$ other), test set, 95\% CI}
+\label{tab:paired}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{llcc}
+\toprule
+Split & vs. & $\Delta$AUC [CI] & $\Delta$AP [CI] \\
+\midrule
+Scaffold & LogReg desc. & $+0.069$ [$+0.031,+0.108$] & $+0.190$ [$+0.119,+0.261$] \\
+Scaffold & LogReg fp. & $+0.075$ [$+0.040,+0.113$] & $+0.089$ [$+0.042,+0.137$] \\
+Scaffold & MLP & $+0.139$ [$+0.089,+0.188$] & $+0.133$ [$+0.081,+0.183$] \\
+Scaffold & GIN & $+0.054$ [$+0.021,+0.087$] & $+0.125$ [$+0.075,+0.174$] \\
+\midrule
+Random & LogReg desc. & $+0.042$ [$+0.002,+0.087$] & $+0.187$ [$+0.118,+0.259$] \\
+Random & LogReg fp. & $+0.009$ [$-0.020,+0.039$] & $+0.061$ [$+0.009,+0.115$] \\
+Random & MLP & $+0.036$ [$+0.003,+0.070$] & $+0.006$ [$-0.043,+0.052$] \\
+Random & GIN & $+0.022$ [$-0.013,+0.056$] & $+0.028$ [$-0.024,+0.083$] \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\emph{Random splits flatter every model except the forest.} Moving from the scaffold
+split to the random split, the MLP gains 0.102 AUC, the fingerprint logistic regression
+0.064, the GIN 0.030 and the descriptor baseline 0.026; the forest loses 0.001. Read
+with Table~\ref{tab:split}, this is a measurement of how much of each model's apparent
+skill was scaffold recognition. A reader who evaluated the MLP on a random split would
+conclude it was a reasonable screening model; on unseen chemistry it falls below the
+descriptor baseline.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{figs/pr_curves_v2.png}
+\caption{Test precision-recall curves, averaged across seeds. The scaffold panel (left) is the
+realistic setting. The random forest dominates over most of the recall range; the GIN and the MLP
+sit near the logistic-regression curve despite much larger capacity. The grey dashed line is the
+positive rate.}
+\label{fig:pr}
+\end{figure*}
+
+\subsection{The GIN against its published numbers}
+
+The GIN implementation was checked against the OGB leaderboard entry for a GIN
+without a virtual node, the like-for-like reference, which reports a test ROC AUC of
+$0.7558 \pm 0.0140$ and a validation ROC AUC of $0.8232 \pm
+0.0090$~\cite{ogbleaderboard}. The implementation here, selected the same way (best
+validation epoch), produces $0.754 \pm 0.012$ test and $0.831$ validation AUC over five
+seeds, within 0.002 AUC of the published test figure. Later leaderboard submissions
+listed under the same GIN name report higher test scores, up to $0.7908 \pm 0.0102$;
+I did not investigate what they changed. Checkpoint averaging lifts the implementation
+here to $0.768 \pm 0.011$. The conclusion of this report therefore
+does not rest on a broken GIN: the graph model reproduces the published number and,
+with checkpoint averaging, slightly exceeds it, and it is still behind a tuned forest
+on fingerprints.
+
+\subsection{What tuning and checkpoint averaging bought}
+
+Table~\ref{tab:ablate} records the effect of the protocol changes, since they are the
+reason the numbers above differ from an untuned first pass.
+
+\begin{table}[t]
+\caption{Effect of tuning and checkpoint averaging, scaffold split}
+\label{tab:ablate}
+\centering
+\small
+\begin{tabular}{lccc}
+\toprule
+ & Test AUC & Test AP & P@50 \\
+\midrule
+RF, 5-point search, 1 run & 0.783 & 0.383 & 0.640 \\
+RF, 18-point search, 5 seeds & 0.821 & 0.395 & 0.692 \\
+\midrule
+GIN, untuned reference & 0.760 & 0.192 & 0.424 \\
+GIN, tuned, best epoch & 0.754 & 0.185 & 0.360 \\
+GIN, tuned, checkpoint avg. & 0.768 & 0.265 & 0.540 \\
+\midrule
+MLP, untuned reference & 0.666 & 0.256 & 0.536 \\
+MLP, tuned, checkpoint avg. & 0.683 & 0.263 & 0.552 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The GIN row in the middle is the most instructive. Tuning raised validation AUC from
+0.796 to 0.820 while test AUC \emph{fell} from 0.760 to 0.754 and test AP fell from
+0.192 to 0.185: choosing a configuration on 81 validation positives optimized the
+validation set rather than the task. Checkpoint averaging is what recovered it, lifting
+AP from 0.185 to 0.265 and P@50 from 0.360 to 0.540 while cutting the seed standard
+deviation on AP threefold. Averaging neighboring checkpoints is a variance reduction,
+not a better model, and the size of its effect is a direct measure of how much noise
+single-epoch selection was injecting.
+
+The validation-to-test gap in Table~\ref{tab:main} tells the same story model by model.
+The descriptor baseline, never tuned on the validation set, generalizes slightly
+upward ($-0.010$). Every tuned model shows a positive gap, largest for the MLP
+($+0.091$) and the GIN ($+0.069$), smallest for the forest ($+0.016$), whose tuning
+happened in grouped cross-validation on the training set rather than on the small
+validation set.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figs/gin_v2_curves.png}
+\caption{Per-epoch scaffold validation AUC (left) and AP (right) for the five GIN seeds.
+AUC peaks around epochs 20--40 and declines thereafter; AP swings by more than 0.10
+between adjacent epochs. Choosing a single checkpoint off the right-hand panel is
+choosing largely on noise.}
+\label{fig:curves}
+\end{figure}
+
+\subsection{Why single-epoch selection is unreliable}
+
+Figure~\ref{fig:curves} makes the selection problem visible. Validation AUC rises to a
+broad plateau between epochs 20 and 40 and then falls as the model overfits, and seeds
+separate by up to 0.03 at the same epoch. The AP panel is worse: adjacent epochs of the
+same run differ by more than 0.10, which is larger than the entire gap between the GIN
+and the fingerprint logistic regression in Table~\ref{tab:main}. With 81 positives, an
+AP estimate is built on a handful of molecules changing places near the top of the
+ranking. This is the empirical justification for ranking configurations on the mean of
+their top three epochs and for averaging five checkpoints rather than trusting one.
+
+\subsection{Thresholds}
+
+\begin{table}[t]
+\caption{Threshold sensitivity, scaffold split. The threshold retains $1-q$ of the validation actives.}
+\label{tab:thresh}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lcccccc}
+\toprule
+ & \multicolumn{2}{c}{$q=0.10$} & \multicolumn{2}{c}{$q=0.20$} & \multicolumn{2}{c}{$q=0.30$} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+Model & P & R & P & R & P & R \\
+\midrule
+LogReg descriptors & 0.038 & 0.915 & 0.041 & 0.869 & 0.061 & 0.685 \\
+LogReg fingerprints & 0.038 & 0.869 & 0.051 & 0.746 & 0.076 & 0.600 \\
+Random forest & 0.048 & 0.911 & \textbf{0.078} & 0.754 & \textbf{0.109} & 0.640 \\
+MLP & 0.035 & 0.831 & 0.047 & 0.688 & 0.063 & 0.592 \\
+GIN & 0.048 & 0.805 & 0.066 & 0.706 & 0.096 & 0.611 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:thresh} reports the threshold-dependent metrics at three operating
+points. At the headline point ($q=0.20$, retaining 80\% of validation actives) the
+forest achieves precision 0.078 and recall 0.754, the best $F_1$ of the five at 0.141.
+Test recall falls short of the 80\% target for every model, which is expected: scaffold
+validation is 1.97\% active and scaffold test is 3.16\%, and no fixed score cutoff
+transfers cleanly across a prevalence shift of that size. The ordering of the models is
+the same at all three cutoffs, so nothing in the comparison depends on where the
+threshold is placed; what changes is the precision-recall tradeoff within each model,
+with precision roughly doubling between $q=0.10$ and $q=0.30$ while recall drops by
+about a quarter.
+
+\subsection{Ensembles}
+
+\begin{table}[t]
+\caption{Rank-averaged ensembles, test scores}
+\label{tab:ens}
+\centering
+\small
+\begin{tabular}{lcccc}
+\toprule
+ & \multicolumn{2}{c}{Scaffold} & \multicolumn{2}{c}{Random} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Combination & AUC & AP & AUC & AP \\
+\midrule
+Random forest alone & \textbf{0.827} & \textbf{0.397} & 0.822 & 0.415 \\
+GIN alone & 0.773 & 0.320 & 0.806 & 0.422 \\
+RF $+$ GIN & 0.817 & 0.391 & \textbf{0.825} & 0.442 \\
+RF $+$ MLP & 0.780 & 0.334 & 0.813 & 0.433 \\
+RF $+$ GIN $+$ MLP & 0.795 & 0.350 & 0.821 & \textbf{0.447} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Combining models by averaging their rankings is the usual way to extract value from a
+weaker model that makes different mistakes, so Table~\ref{tab:ens} tests whether the
+GIN contributes anything the forest misses. On the scaffold split it does not: every
+combination scores below the seed-ensembled forest alone, on both metrics. On the
+random split the picture reverses, with the three-model combination giving the best AP
+of any entry in this report, 0.447 against the forest's 0.415.
+
+That contrast is the clearest statement of the project's finding. The graph model holds
+complementary information about molecules that resemble its training set, and loses it
+on molecules that do not, which is precisely the opposite of the generalization
+argument that motivates using a GNN for screening in the first place.
+
+\section{Discussion and Limitations}
+
+\subsection{What the results show}
+
+On this dataset, under the split that reflects prospective screening, a random forest on
+2048-bit Morgan fingerprints ranks unseen-scaffold HIV actives better than a GIN that
+reads the molecular graph, and the gap is largest in the top of the ranking. The result
+is not an artifact of an undertrained graph model: the GIN was given a nine-configuration
+ablation, a cosine schedule, five seeds and checkpoint averaging, and reproduces the
+published leaderboard result for a GIN of this kind. If anything the comparison is now generous to
+the neural models, since both of them receive checkpoint averaging and the forest does
+not.
+
+The scaffold-versus-random contrast is the second finding, and it is the one with
+practical teeth. Nearly half of the random split's active test molecules share a
+scaffold with a known active, and the models that gain most from that overlap are
+exactly the high-capacity ones. Any screening result reported on a random split should
+be read as an upper bound.
+
+\subsection{What the results do not show}
+
+They do not show that graph networks are the wrong tool for molecular property
+prediction. One dataset, one task and one architecture support a narrower claim: a
+five-layer GIN without a virtual node, trained on 33k molecules with 1.2k positives,
+does not beat tuned fingerprint models here. A virtual node, pretraining on larger corpora, and added fingerprint features were out of
+scope.
+
+The statistical resolution is the sharpest limitation. With 130 scaffold test actives,
+marginal bootstrap intervals on AUC span roughly $\pm 0.04$. The forest-over-GIN
+difference survives a paired test on the scaffold split but not on the random split, so
+the claim is specific to unseen scaffolds, and a different scaffold partition of the
+same data could shift it.
+Validation is scarcer still at 81 positives, which is why selection bias is visible in
+every tuned model and why checkpoint averaging mattered so much.
+
+Three smaller caveats. The threshold-based metrics inherit a prevalence shift between
+validation and test that no threshold can absorb. The rank-averaged ensembles and
+checkpoint averages require a cohort of molecules to rank against, so they cannot score
+one molecule in isolation. And runs are seeded but not bit-reproducible, since
+deterministic kernels are unavailable for the scatter operations PyTorch Geometric uses;
+re-running reproduces the reported numbers to within the stated seed spread, not
+exactly.
+
+\subsection{What I would change}
+
+Three things, in order of expected value. First, concatenate fingerprints or
+descriptors onto the GIN's pooled graph vector, a common way to combine the two
+representations and the change I would try first. Second, replace the single
+scaffold split with repeated scaffold-grouped splits of the whole dataset, so that the
+test estimate carries a spread across scaffold partitions rather than a bootstrap over
+one of them. Third, try the virtual-node GIN variant that the OGB leaderboard also lists.
+
+\section*{Reproducing the Results}
+
+Code and saved score files: see \url{https://github.com/im-shrimpy/HIV-Machine-Learning-Project}.
+The pipeline is five notebooks run in order: \texttt{data\_and\_features.ipynb} (download,
+splits, descriptors, fingerprints, scaffolds), \texttt{classic\_v2.ipynb} (baseline,
+logistic regression, random forest), \texttt{MLP\_v2.ipynb}, \texttt{GIN\_v2.ipynb}, and
+\texttt{final\_results\_v2.ipynb}, which rebuilds every table and figure in this report
+from the saved per-model score arrays. The README gives the environment and the run
+order.
+
+\section*{Use of AI Tools}
+
+Claude (Anthropic) was used for code review of the training and evaluation notebooks, where it
+identified the \texttt{Ipc} descriptor overflow, the empty-scaffold cross-validation
+grouping bug, and the protocol mismatch between the single-epoch MLP and the
+checkpoint-averaged GIN, and to help draft and edit the text of this report. All
+experiments, settings and results are my own, and every number reported here was
+produced by the submitted code.
+
+\begin{thebibliography}{9}
+\small
+\bibitem{hu2020ogb}
+W. Hu, M. Fey, M. Zitnik, Y. Dong, H. Ren, B. Liu, M. Catasta, and J. Leskovec,
+``Open Graph Benchmark: Datasets for machine learning on graphs,''
+in \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2020. \url{https://arxiv.org/abs/2005.00687}
+
+\bibitem{xu2019gin}
+K. Xu, W. Hu, J. Leskovec, and S. Jegelka,
+``How powerful are graph neural networks?,''
+in \emph{International Conference on Learning Representations (ICLR)}, 2019. \url{https://arxiv.org/abs/1810.00826}
+
+\bibitem{rogers2010ecfp}
+D. Rogers and M. Hahn,
+``Extended-connectivity fingerprints,''
+\emph{Journal of Chemical Information and Modeling}, vol. 50, no. 5, pp. 742--754, 2010. \url{https://doi.org/10.1021/ci100050t}
+
+\bibitem{wu2018moleculenet}
+Z. Wu, B. Ramsundar, E. N. Feinberg, J. Gomes, C. Geniesse, A. S. Pappu, K. Leswing, and
+V. Pande, ``MoleculeNet: A benchmark for molecular machine learning,''
+\emph{Chemical Science}, vol. 9, no. 2, pp. 513--530, 2018. \url{https://doi.org/10.1039/C7SC02664A}
+
+\bibitem{yang2019analyzing}
+K. Yang et al.,
+``Analyzing learned molecular representations for property prediction,''
+\emph{Journal of Chemical Information and Modeling}, vol. 59, no. 8, pp. 3370--3388, 2019. \url{https://doi.org/10.1021/acs.jcim.9b00237}
+
+\bibitem{jiang2021could}
+D. Jiang, Z. Wu, C.-Y. Hsieh, G. Chen, B. Liao, Z. Wang, C. Shen, D. Cao, J. Wu, and
+T. Hou, ``Could graph neural networks learn better molecular representation for drug
+discovery? A comparison study of descriptor-based and graph-based models,''
+\emph{Journal of Cheminformatics}, vol. 13, art. no. 12, 2021. \url{https://doi.org/10.1186/s13321-020-00479-8}
+
+\bibitem{bemis1996scaffold}
+G. W. Bemis and M. A. Murcko,
+``The properties of known drugs. 1. Molecular frameworks,''
+\emph{Journal of Medicinal Chemistry}, vol. 39, no. 15, pp. 2887--2893, 1996. \url{https://doi.org/10.1021/jm9602928}
+
+\bibitem{ogbleaderboard}
+Open Graph Benchmark, ``Leaderboards for graph property prediction,''
+\url{https://ogb.stanford.edu/docs/leader_graphprop}, accessed Dec. 2026.
+\end{thebibliography}
+
+\end{document}

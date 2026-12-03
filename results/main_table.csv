@@ -1,0 +1,11 @@
+split,model,CV AUC,val AUC,test AUC,test AP,test precision,test recall,test F1
+scaf,LogReg on descriptors (baseline),,0.742,0.752,0.199,0.041,0.869,0.078
+scaf,LogReg on fingerprints,0.784 ± 0.025,0.806,0.743,0.285,0.057,0.708,0.105
+scaf,Random forest on fingerprints,0.807 ± 0.021,0.836,0.783,0.383,0.061,0.754,0.113
+scaf,MLP on fingerprints,,0.752 ± 0.005,0.666 ± 0.023,0.256 ± 0.036,0.037 ± 0.002,0.755 ± 0.032,0.071 ± 0.003
+scaf,GIN,,0.820 ± 0.008,0.760 ± 0.011,0.192 ± 0.033,0.062 ± 0.006,0.705 ± 0.025,0.114 ± 0.009
+rand,LogReg on descriptors (baseline),,0.774,0.777,0.221,0.055,0.814,0.104
+rand,LogReg on fingerprints,,0.827,0.809,0.359,0.088,0.721,0.157
+rand,Random forest on fingerprints,,0.858,0.799,0.376,0.078,0.707,0.141
+rand,MLP on fingerprints,,0.822 ± 0.001,0.770 ± 0.001,0.390 ± 0.006,0.068 ± 0.003,0.671 ± 0.020,0.124 ± 0.005
+rand,GIN,,0.811 ± 0.000,0.785 ± 0.003,0.362 ± 0.006,0.066 ± 0.002,0.761 ± 0.018,0.121 ± 0.003

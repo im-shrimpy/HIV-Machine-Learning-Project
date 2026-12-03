@@ -1,0 +1,17 @@
+split,ensemble,test AUC,test AP,P@50
+scaf,LogReg on descriptors (baseline) (seed ens),0.752,0.2,0.42
+scaf,LogReg on fingerprints (seed ens),0.747,0.305,0.6
+scaf,Random forest on fingerprints (seed ens),0.827,0.397,0.7
+scaf,MLP on fingerprints (seed ens),0.687,0.275,0.56
+scaf,GIN (seed ens),0.773,0.32,0.62
+scaf,RF + GIN,0.817,0.391,0.7
+scaf,RF + MLP on fingerprints,0.78,0.334,0.66
+scaf,RF + GIN + MLP,0.795,0.35,0.64
+rand,LogReg on descriptors (baseline) (seed ens),0.778,0.222,0.44
+rand,LogReg on fingerprints (seed ens),0.811,0.35,0.58
+rand,Random forest on fingerprints (seed ens),0.822,0.415,0.7
+rand,MLP on fingerprints (seed ens),0.787,0.414,0.76
+rand,GIN (seed ens),0.806,0.422,0.74
+rand,RF + GIN,0.825,0.442,0.76
+rand,RF + MLP on fingerprints,0.813,0.433,0.74
+rand,RF + GIN + MLP,0.821,0.447,0.78

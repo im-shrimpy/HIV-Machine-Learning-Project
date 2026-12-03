@@ -1,0 +1,4 @@
+source,val ROC-AUC,test ROC-AUC,seeds
+"OGB leaderboard — GIN (no virtual node), OGB team",0.8232 ± 0.0090,0.7558 ± 0.0140,10
+"This work — GIN, best epoch by val AUC",0.8308,0.7540 ± 0.0124,5
+"This work — GIN, top-5 checkpoint average",0.8370,0.7678 ± 0.0115,5

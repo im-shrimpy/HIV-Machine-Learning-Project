@@ -1,0 +1,16 @@
+config,seed,stage,top3 val AUC,best val AUC,val AP,best epoch,min
+residual,0,A,0.8204,0.8211,0.339,21,7.2
+pos_weight_full,0,A,0.8136,0.8139,0.2458,23,7.2
+pool_sum,0,A,0.8117,0.8169,0.3276,20,7.0
+lr_3e-4,0,A,0.8062,0.8068,0.3688,20,7.1
+pos_weight_sqrt,0,A,0.8056,0.8077,0.2876,20,7.2
+layers_3,0,A,0.7998,0.8006,0.3027,15,5.3
+v1_reference,0,A,0.7959,0.7992,0.3206,22,7.1
+dropout_0.3,0,A,0.7945,0.7954,0.3515,25,7.1
+hidden_128,0,A,0.7916,0.7954,0.3095,17,5.1
+residual,1,A2 stability,0.8245,0.8278,0.2955,21,7.1
+pos_weight_full,1,A2 stability,0.8175,0.8244,0.2471,16,7.1
+pool_sum,1,A2 stability,0.7931,0.7963,0.27,21,7.0
+residual+lr3e-4,0,A3 combo,0.8129,0.8163,0.3569,16,7.6
+residual+layers3,0,A3 combo,0.8081,0.8096,0.3034,18,5.5
+residual+posw,0,A3 combo,0.8046,0.8093,0.3286,22,7.7

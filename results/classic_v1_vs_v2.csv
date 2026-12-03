@@ -1,0 +1,13 @@
+split,model,runs,test AUC,test AP,test P@50
+scaf,descriptors v1,1,0.752,0.199,0.420
+scaf,descriptors v2,1,0.752,0.200,0.420
+scaf,LogReg FP v1,1,0.743,0.285,0.560
+scaf,LogReg FP v2,1,0.747,0.305,0.600
+scaf,RF v1,1,0.783,0.383,0.640
+scaf,RF v2,5,0.821 ± 0.007,0.395 ± 0.005,0.692
+rand,descriptors v1,1,0.777,0.221,0.440
+rand,descriptors v2,1,0.778,0.222,0.440
+rand,LogReg FP v1,1,0.809,0.359,0.620
+rand,LogReg FP v2,1,0.811,0.350,0.580
+rand,RF v1,1,0.799,0.376,0.640
+rand,RF v2,5,0.820 ± 0.002,0.413 ± 0.001,0.692
