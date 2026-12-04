@@ -51,8 +51,8 @@ official scaffold split and under a size-matched random split. The headline find
 runs against the motivation for the graph model: on molecules whose scaffolds are
 absent from training, a random forest on 2048-bit fingerprints reaches a test ROC AUC
 of $0.821 \pm 0.007$ and an average precision of $0.395 \pm 0.005$, while the GIN
-reaches $0.768 \pm 0.011$ and $0.265 \pm 0.010$. A paired bootstrap over the 130
-scaffold test actives puts the ROC AUC advantage of the forest at $+0.054$ (95\% CI
+reaches $0.768 \pm 0.011$ and $0.265 \pm 0.010$. A paired bootstrap over test molecules
+(130 actives among 4{,}113) puts the ROC AUC advantage of the forest at $+0.054$ (95\% CI
 $[+0.021, +0.087]$), and the gap in the top of the ranking (the region a screening
 campaign actually uses) is larger still and consistent across seeds. Under a random
 split the same difference is no longer significant.
@@ -258,7 +258,7 @@ than sampling a joint space means each row answers a specific question, and two 
 answers were informative in themselves. Class weighting raised AUC but lowered AP,
 which is to say it improved the ordering of the whole ranking while damaging the top of
 it; that tradeoff decided against using it, since the top is what screening uses.
-Residual connections produced the largest gain, and the MLP sweep showed the analogous
+Residual connections were associated with the strongest improvement in the sweep, and the MLP sweep showed the analogous
 pattern: weight decay of $10^{-4}$, a factor never searched in the first pass, raised
 top-3 validation AUC from 0.749 to 0.780, more than any width or depth change.
 
@@ -273,7 +273,7 @@ would mostly be measuring the noise.
 \subsection{Splitting and tuning}
 
 The final configuration of each model was scored on the test set of each split once, at the end. Every hyperparameter decision for the final (v2) pipeline was
-made on training data or on the validation set. For transparency: an earlier version (v1)
+made on training data or on the validation set. Settings chosen on the scaffold training folds were reused on the random split rather than retuned, so that both splits score identical models; the random-split figures are therefore, if anything, mildly optimistic. A repeated scaffold split or nested scaffold cross-validation for the GIN would have multiplied its training cost several-fold and was not attempted. For transparency: an earlier version (v1)
 of the pipeline was also scored on the test sets before it was redesigned; its outputs are
 kept in the repository's \texttt{archive\_v1} folder and are not used for any number reported here.
 
@@ -420,8 +420,8 @@ Random & GIN & $+0.022$ [$-0.013,+0.056$] & $+0.028$ [$-0.024,+0.083$] \\
 \end{table}
 
 \emph{Random splits flatter every model except the forest.} Moving from the scaffold
-split to the random split, the MLP gains 0.102 AUC, the fingerprint logistic regression
-0.064, the GIN 0.030 and the descriptor baseline 0.026; the forest loses 0.001. Read
+split to the random split, the MLP gains 0.101 AUC, the fingerprint logistic regression
+0.064, the GIN 0.031 and the descriptor baseline 0.025; the forest loses 0.001. Read
 with Table~\ref{tab:split}, this is a measurement of how much of each model's apparent
 skill was scaffold recognition. A reader who evaluated the MLP on a random split would
 conclude it was a reasonable screening model; on unseen chemistry it falls below the
@@ -580,9 +580,9 @@ random split the picture reverses, with the three-model combination giving the b
 of any entry in this report, 0.447 against the forest's 0.415.
 
 That contrast is the clearest statement of the project's finding. The graph model holds
-complementary information about molecules that resemble its training set, and loses it
-on molecules that do not, which is precisely the opposite of the generalization
-argument that motivates using a GNN for screening in the first place.
+complementary information about molecules that resemble its training set, and that advantage
+disappears on molecules that do not, which suggests that this GIN does not realize the expected
+scaffold-generalization advantage on \texttt{ogbg-molhiv}.
 
 \section{Discussion and Limitations}
 
@@ -648,11 +648,10 @@ order.
 
 \section*{Use of AI Tools}
 
-Claude (Anthropic) was used for code review of the training and evaluation notebooks, where it
+Claude (Anthropic) was used for code review of the training and evaluation notebooks. The v1 notebooks are my original first pass; the v2 notebooks and results, which every number here comes from, were produced after that review, when I revised and re-ran the code. The review
 identified the \texttt{Ipc} descriptor overflow, the empty-scaffold cross-validation
 grouping bug, and the protocol mismatch between the single-epoch MLP and the
-checkpoint-averaged GIN, and to help draft and edit the text of this report. All
-experiments, settings and results are my own, and every number reported here was
+checkpoint-averaged GIN, and Claude also helped add the paired bootstrap, the cross-validation reporting and the OGB leaderboard check to the results notebook, and to help draft and edit the text of this report. The research question, experimental design, model implementations and conclusions are my own, and every number reported here was
 produced by the submitted code.
 
 \begin{thebibliography}{9}

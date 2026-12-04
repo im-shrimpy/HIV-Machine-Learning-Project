@@ -55,5 +55,11 @@ first cell; a local environment can use `requirements.txt`.
 ## AI tool disclosure
 
 Claude (Anthropic) was used for code review of the notebooks and to help draft the
-report text. See the report for the specific fixes it identified. All experiments and
-results were produced by the code in this repository.
+report text. The v1 notebooks (`archive_v1/`) are my original first pass. The v2
+notebooks and results were produced after Claude reviewed v1 for errors and I revised
+and re-ran the code: the fixes were the `Ipc` overflow, the empty-scaffold CV grouping,
+and the protocol mismatch between the single-epoch MLP and the checkpoint-averaged GIN.
+Claude also helped add the paired bootstrap test, the cross-validation reporting and the
+OGB leaderboard check to the results notebook. The research question, experimental
+design, model implementations and conclusions are my own, and all numbers come from the
+code in this repository.
